@@ -41,11 +41,13 @@ jobs:
           python3 data-prep/map_outlines.py
           (cd data-prep && python3 map_region_outlines.py)
       - name: Take the pictures
+        timeout-minutes: 100   # each picture's saved as it's taken, so what's done is committed even if this runs out
         run: |
           (cd docs && python3 -m http.server 8765 >/dev/null 2>&1 &)
           sleep 2
           NODE_PATH="$RUNNER_TEMP/node_modules" node data-prep/map_previews.js
       - name: Commit
+        if: ${{ !cancelled() }}
         run: |
           git add docs/img/map-preview docs/data/map/outlines.json docs/data/map/regions
           if git diff --cached --quiet; then

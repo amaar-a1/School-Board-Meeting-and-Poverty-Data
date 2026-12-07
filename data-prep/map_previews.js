@@ -30,8 +30,32 @@ const LOCAL = { "papaparse.min.js": "papaparse/papaparse.min.js", "chart.umd.min
   await ctx.route(/basemaps\.cartocdn|tile\.openstreetmap/, (r) => r.abort());
   if (process.env.LIBS) await ctx.route(/cdnjs|jsdelivr/, (r) => { const f = LOCAL[r.request().url().split("/").pop()];
     return f ? r.fulfill({ path: path.join(process.env.LIBS, f), contentType: f.endsWith(".css") ? "text/css" : "application/javascript" }) : r.abort(); });
-  const p = await ctx.newPage();
-  p.on("pageerror", (e) => console.error("page error:", e.message));
+  // A fresh page for each view: one page reused for a hundred views ran out of memory and stalled the whole run.
+  let p = null;
+  async function freshPage() {
+    if (p) await p.close().catch(() => {});
+    p = await ctx.newPage();
+    p.setDefaultTimeout(90000); p.setDefaultNavigationTimeout(90000);
+    p.on("pageerror", (e) => console.error("page error:", e.message));
+    p.on("crash", () => console.error("page crashed"));
+  }
+  const save = () => { fs.writeFileSync(listFile + ".tmp", JSON.stringify(list) + "\n"); fs.renameSync(listFile + ".tmp", listFile); };
+  // Each view gets a few minutes, and a second try on a new page; a view that still fails keeps its old pictures.
+  async function tryShoot(key, query, metrics, dir) {
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      await freshPage();
+      let timer;
+      try {
+        const run = shoot(key, query, metrics, dir);
+        run.catch(() => {});   // once given up on, its page is closed under it
+        return await Promise.race([run,
+          new Promise((_, no) => { timer = setTimeout(() => no(new Error("took over 4 minutes")), 240000); })]);
+      } catch (e) {
+        console.error(`map preview: ${key} failed (try ${attempt}):`, e.message);
+      } finally { clearTimeout(timer); }
+    }
+    return null;
+  }
 
   // Opens a view on the map, then takes a picture for each measure it has.
   async function shoot(key, query, metrics, dir) {
@@ -65,8 +89,12 @@ const LOCAL = { "papaparse.min.js": "papaparse/papaparse.min.js", "chart.umd.min
     return got;
   }
 
-  if (!ONLY || ONLY.has("ALL")) list.world = await shoot("ALL", "d=ALL&at=22,10,2", WORLD, "");
+  if (!ONLY || ONLY.has("ALL")) {
+    const got = await tryShoot("ALL", "d=ALL&at=22,10,2", WORLD, "");
+    if (got) { list.world = got; save(); }
+  }
   // The views: each country, and each US state
+  await freshPage();
   await p.goto(BASE, { waitUntil: "load" });
   await p.waitForFunction(() => window.SiteData && window.SiteData.datasets.length > 5, null, { timeout: 60000 });
   const keys = await p.evaluate(() => {
@@ -76,9 +104,11 @@ const LOCAL = { "papaparse.min.js": "papaparse/papaparse.min.js", "chart.umd.min
   });
   for (const k of keys) {
     if (ONLY && !ONLY.has(k)) continue;
-    const got = await shoot(k, `d=${encodeURIComponent(k)}`, VIEW, `v/${k}`);
+    const got = await tryShoot(k, `d=${encodeURIComponent(k)}`, VIEW, `v/${k}`);
+    if (!got) continue;   // failed: its old pictures stay
     if (got.length) list.views[k] = got; else delete list.views[k];
+    save();
   }
-  fs.writeFileSync(listFile, JSON.stringify(list) + "\n");
+  save();
   await b.close();
 })();

@@ -22,7 +22,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
-        run: python3 -m pip install -q -U yt-dlp openpyxl
+        run: python3 -m pip install -q -U yt-dlp openpyxl xlrd   # xlrd: Brazil's school census tables (build_latam.py)
       - name: List the channels' videos
         run: timeout 18000 python3 data-prep/refresh_youtube.py || echo "::warning::The refresh stopped early; rebuilding with what it got."
       - name: Rebuild the data files
