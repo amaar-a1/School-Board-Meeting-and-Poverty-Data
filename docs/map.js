@@ -165,7 +165,7 @@
     enrollment: {
       column: "Enrollment",
       breaks: [100, 500, 2000, 10000, 50000],
-      colors: ["#edf8e9", "#c7e9c0", "#a1d99b", "#74c476", "#31a354", "#006d2c"],
+      colors: ["#c7e9c0", "#a1d99b", "#74c476", "#41ab5d", "#238b45", "#005a32"],   // the lightest still green, not mistaken for grey (no figure)
       labels: ["Under 100", "100–499", "500–1,999", "2,000–9,999", "10,000–49,999", "50,000 or more"]
     },
     // People per km²; the 100, 500 and 2,000 breaks are the estimated locales' (rural, mixed, suburban, urban).
